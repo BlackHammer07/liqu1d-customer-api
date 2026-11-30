@@ -1,0 +1,219 @@
+# ARCHITECTURE — Customer API
+
+## 1. Stack
+
+| Componente | Elección | Nota |
+|---|---|---|
+| Lenguaje | Python 3.12 | |
+| Framework | FastAPI | Endpoints síncronos (`def`); FastAPI los ejecuta en un threadpool |
+| Validación | Pydantic v2 + `email-validator` | |
+| Configuración | `pydantic-settings` | |
+| ORM | SQLAlchemy 2.0 | Estilo tipado (`Mapped[...]`, `select()`) |
+| Base de datos | SQLite | `DATABASE_URL`, por defecto `sqlite:///./customers.db` |
+| Tests | Pytest + `fastapi.testclient.TestClient` (requiere `httpx`) | |
+| Lint y formato | Ruff | |
+| Migraciones | Alembic | P1 |
+| Contenedores | Docker + Docker Compose | P1 |
+| Tipado estático | mypy | P2 |
+| CI | GitHub Actions | P2 |
+
+**Dependencias:**
+- `requirements.txt` (runtime) y `requirements-dev.txt` (incluye `-r requirements.txt` más las herramientas de desarrollo), con versiones exactas (`==`).
+- `pyproject.toml` solo contiene la configuración de herramientas (ruff, pytest y, en P2, mypy).
+
+## 2. Estructura
+
+```
+customer-api/
+├── AGENTS.md
+├── README.md
+├── docs/
+│   ├── SPEC.md
+│   ├── ARCHITECTURE.md
+│   └── TASKS.md
+├── app/
+│   ├── __init__.py
+│   ├── main.py              # create_app(), lifespan, CORS, handlers, routers; expone `app`
+│   ├── config.py            # Settings (DATABASE_URL, CORS_ORIGINS) + get_settings()
+│   ├── database.py          # Base, engine, SessionLocal, get_db()   (NO importa modelos)
+│   ├── errors.py            # DomainError + register_exception_handlers(app)
+│   ├── health.py            # router GET /health
+│   └── customers/
+│       ├── __init__.py
+│       ├── models.py        # CustomerStatus(StrEnum), Customer (ORM)
+│       ├── schemas.py       # CustomerCreate, CustomerStatusUpdate, CustomerRead
+│       ├── exceptions.py    # CustomerNotFoundError, EmailAlreadyExistsError
+│       ├── repository.py    # CustomerRepository
+│       ├── service.py       # CustomerService
+│       └── router.py        # endpoints /customers + get_customer_service()
+├── tests/
+│   ├── conftest.py          # BD en memoria, override de get_db, client
+│   ├── test_health.py
+│   └── test_customers.py    # (+ test_customer_service.py si aplica)
+├── requirements.txt
+├── requirements-dev.txt
+├── pyproject.toml
+├── .env.example
+├── .gitignore
+└── .gitattributes
+# P1: alembic/, alembic.ini, Dockerfile, docker-compose.yml, .dockerignore
+# P2: .github/workflows/ci.yml
+```
+
+## 3. Capas y dependencias permitidas
+
+```
+HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLite
+          │             │
+       schemas.py   exceptions.py → errors.DomainError → handlers (errors.py)
+```
+
+| Módulo | Responsabilidad | Puede importar | No puede importar |
+|---|---|---|---|
+| `router.py` | HTTP: parámetros, status codes, headers y `response_model`; delega en el service | `service`, `schemas`, `database.get_db` | `repository`, `models` (salvo `CustomerStatus`), `sqlalchemy` |
+| `service.py` | Reglas de negocio (R-BUS-*, R-DB-1); lanza excepciones de dominio | `repository`, `models`, `exceptions`, `schemas` | `fastapi` |
+| `repository.py` | Acceso a datos, transacción por operación (commit, refresh y rollback) | `models`, `sqlalchemy` | `fastapi`, `schemas`, `exceptions` |
+| `models.py` | Mapeo ORM y enum de dominio | `database.Base`, `sqlalchemy` | resto de la app |
+| `schemas.py` | Contratos de entrada y salida, normalización | `models.CustomerStatus`, `pydantic` | `sqlalchemy`, `fastapi` |
+| `errors.py` | Excepción base y handlers globales | `fastapi` | módulos de feature |
+
+## 4. Diseño por módulo
+
+### `config.py`
+- `Settings(BaseSettings)` con:
+  - `database_url: str = "sqlite:///./customers.db"`;
+  - `cors_origins: str = "http://localhost:5173"`, separada por comas;
+  - la propiedad `cors_origin_list: list[str]`.
+- Lee `.env` si existe.
+- `get_settings()` se cachea con `functools.lru_cache`.
+
+### `database.py`
+- `class Base(DeclarativeBase)`.
+- `engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})`. El `connect_args` solo se aplica si la URL empieza por `sqlite`.
+- `SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)`.
+- `get_db() -> Iterator[Session]` es un generador que cierra la sesión en `finally`.
+- **No importa modelos**, para evitar importaciones circulares.
+
+### Registro de modelos antes de `create_all` (obligatorio)
+- `Base.metadata` solo conoce las tablas cuyos modelos ya se importaron.
+- En `app/main.py`, el lifespan hace un import explícito `import app.customers.models  # noqa: F401  (registers tables)` (o lo importa al inicio del módulo) **antes** de `Base.metadata.create_all(bind=engine)`.
+- `tests/conftest.py` importa `app.customers.models` antes de `create_all`.
+- En P1, `alembic/env.py` importa `app.customers.models` y usa `target_metadata = Base.metadata`.
+
+### `customers/models.py`
+- `class CustomerStatus(StrEnum)` con ACTIVE, PENDING y BLOCKED.
+- Tabla `customers`:
+
+  | Columna | Tipo SQLAlchemy | Restricciones |
+  |---|---|---|
+  | `id` | `Uuid` | PK, `default=uuid4` |
+  | `name` | `String(100)` | NOT NULL |
+  | `email` | `String(254)` | NOT NULL; `UniqueConstraint("email", name="uq_customers_email")` |
+  | `status` | `Enum(CustomerStatus, native_enum=False, create_constraint=True, name="customer_status", length=16)` | NOT NULL, `default=CustomerStatus.PENDING`, CHECK en la BD |
+  | `created_at` | `DateTime(timezone=True)` | NOT NULL, `default=lambda: datetime.now(UTC)` |
+
+### Fechas UTC
+- El valor siempre se genera en UTC: `datetime.now(UTC)`.
+- SQLite no guarda la zona horaria y devuelve un `datetime` *naive*.
+- `CustomerRead` define un `field_validator("created_at")`:
+  - si es naive, le asigna `tzinfo=UTC`;
+  - si ya trae zona, lo convierte con `.astimezone(UTC)`.
+- Pydantic v2 serializa un `datetime` UTC con sufijo `Z`.
+- Este es el **único** punto de normalización. Sin `TypeDecorator`.
+
+### `customers/schemas.py`
+- `CustomerCreate`:
+  - `model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)`;
+  - `name: str = Field(min_length=1, max_length=100)`;
+  - `email: EmailStr`, con un validador que lo pasa a minúsculas y comprueba la longitud máxima de 254.
+- `CustomerStatusUpdate`: `extra="forbid"`; `status: CustomerStatus`.
+- `CustomerRead`: `from_attributes=True`; campos `id: UUID`, `name`, `email`, `status`, `created_at: datetime` (más el validador UTC).
+- `HealthResponse` vive en `health.py`.
+
+### `errors.py`
+- `class DomainError(Exception)` con los atributos de clase `status_code: int`, `code: str` y `detail: str`.
+- `register_exception_handlers(app)` registra dos handlers:
+  - `DomainError` → `JSONResponse(status_code, {"detail", "code"})`;
+  - `Exception` → `logger.exception(...)` (sin PII) y luego 500 `{"detail": "Internal server error", "code": "INTERNAL_ERROR"}`.
+- Los 422 se dejan con el handler por defecto de FastAPI.
+
+### `customers/exceptions.py`
+- `CustomerNotFoundError(DomainError)`: 404 `CUSTOMER_NOT_FOUND`.
+- `EmailAlreadyExistsError(DomainError)`: 409 `EMAIL_ALREADY_EXISTS`.
+
+### `customers/repository.py`
+`CustomerRepository(session: Session)` con estos métodos:
+
+| Método | Comportamiento |
+|---|---|
+| `add(customer: Customer) -> Customer` | `add` → `commit` → `refresh`. Ante **cualquier** excepción en el commit: `rollback()` y relanzar |
+| `get_by_id(customer_id: UUID) -> Customer \| None` | |
+| `get_by_email(email: str) -> Customer \| None` | |
+| `list(status: CustomerStatus \| None = None) -> list[Customer]` | Ordena por `created_at DESC, id ASC` |
+| `update_status(customer: Customer, status: CustomerStatus) -> Customer` | `commit`/`refresh`, con `rollback` ante una excepción |
+
+### `customers/service.py`
+`CustomerService(repository: CustomerRepository)` con estos métodos:
+
+**`create(data: CustomerCreate) -> Customer`**
+1. Si `get_by_email` encuentra el email → `EmailAlreadyExistsError`.
+2. Crea `Customer(name, email, status=PENDING)` y llama a `repository.add`.
+3. Si ocurre `IntegrityError` (el repository ya hizo rollback): si `get_by_email` lo encuentra ahora → `EmailAlreadyExistsError`; en otro caso → `raise` (termina en 500). Esto cumple R-DB-1 sin depender del texto del error del motor.
+
+**`get(customer_id) -> Customer`**
+- `CustomerNotFoundError` si no existe.
+
+**`list(status) -> list[Customer]`**
+
+**`update_status(customer_id, data: CustomerStatusUpdate) -> Customer`**
+- `CustomerNotFoundError` si no existe.
+
+### `customers/router.py`
+- `router = APIRouter(prefix="/customers", tags=["customers"])`. Las rutas usan `""` y `"/{customer_id}"`, para que `/customers` funcione sin redirección por la barra final.
+- `get_customer_service(db: Session = Depends(get_db)) -> CustomerService`.
+- `POST ""`: `status_code=201`, `response_model=CustomerRead`; fija `response.headers["Location"] = f"/customers/{customer.id}"`.
+- `GET ""`: `status: CustomerStatus | None = Query(default=None)`, `response_model=list[CustomerRead]`.
+- `GET "/{customer_id}"`: `customer_id: UUID`.
+- `PATCH "/{customer_id}/status"`.
+- Documentación OpenAPI con `responses={404: ..., 409: ...}` usando un modelo `ErrorResponse(detail: str, code: str)`.
+
+### `main.py`
+- `create_app() -> FastAPI`:
+  - title y version;
+  - lifespan: importa los modelos y ejecuta `create_all`; en P1 se elimina tras introducir Alembic;
+  - `CORSMiddleware(allow_origins=settings.cors_origin_list, allow_methods=["GET","POST","PATCH"], allow_headers=["Content-Type"])`;
+  - `register_exception_handlers`;
+  - `include_router` de health y customers.
+- A nivel de módulo: `app = create_app()`.
+
+## 5. Estrategia de pruebas
+- **Tests de API** (`TestClient`) como suite principal: cubren BE-AC-01…10 y 12, organizados por endpoint, con `pytest.mark.parametrize` para las variantes de 422.
+- **Fixture de BD:**
+  - `create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})`;
+  - `Base.metadata.create_all` (tras importar los modelos) y `drop_all` al terminar, con una BD nueva por test;
+  - `app.dependency_overrides[get_db]`.
+- **El cliente de pruebas no ejecuta el lifespan,** para no tocar el archivo `customers.db`: se crea `TestClient(app)` sin el contexto `with`. Si el lifespan llegara a ejecutarse, debe usar el engine de la configuración, no el de test.
+- **Tests unitarios del service:** solo donde aportan cobertura que no se alcanza vía HTTP (R-DB-1, simulando un `IntegrityError` con un repository falso o un monkeypatch).
+- **BE-AC-10:** se registra una ruta que lanza `RuntimeError` en una app creada dentro del test y se usa `TestClient(app, raise_server_exceptions=False)`; de lo contrario, el cliente relanza la excepción en lugar de devolver el 500.
+- **BE-AC-12:** se inserta con SQL directo (`text("INSERT ...")`) un status inválido y se verifica que lanza `IntegrityError`.
+- No hay una cifra mínima de tests: el criterio es cubrir cada AC con prueba automatizada.
+
+## 6. Configuración
+
+| Variable | Default | Uso |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./customers.db` | Conexión a la BD |
+| `CORS_ORIGINS` | `http://localhost:5173` | Orígenes permitidos, separados por comas |
+
+`.env.example` documenta ambas variables. `.env` y `*.db` están en `.gitignore`.
+
+## 7. Evolución P1 y P2
+- **Alembic (BE-08):**
+  - `alembic init alembic`; `env.py` lee `DATABASE_URL` de `Settings` e importa los modelos.
+  - Migración `0001_create_customers` con UNIQUE y CHECK. `render_as_batch=True` por SQLite.
+  - Se elimina `create_all` del lifespan y el README indica `alembic upgrade head`.
+- **Docker (BE-09):**
+  - Imagen `python:3.12-slim`, usuario sin privilegios, `EXPOSE 8000`.
+  - `docker-compose.yml` con un volumen para el archivo SQLite (`DATABASE_URL=sqlite:////data/customers.db`).
+  - Si BE-08 está hecha, el comando ejecuta `alembic upgrade head && uvicorn ...`; si no, solo uvicorn.
+- **P2:** mypy (`strict` razonable) y un workflow de CI con ruff y pytest (más mypy).
