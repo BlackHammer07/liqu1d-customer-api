@@ -18,7 +18,7 @@
 | [x] | BE-02 | P0 | Modelo ORM y schemas Pydantic | BE-01 | 03, 05, 12 |
 | [x] | BE-03 | P0 | Errores de dominio y handlers | BE-01 | 10 |
 | [x] | BE-04 | P0 | Repository | BE-02 | 06, 07 |
-| [ ] | BE-05 | P0 | Service | BE-03, BE-04 | 04, 11 |
+| [x] | BE-05 | P0 | Service | BE-03, BE-04 | 04, 11 |
 | [ ] | BE-06 | P0 | Router `/customers` + pruebas de API | BE-05 | 02–10, 13 |
 | [ ] | BE-07 | P0 | README | BE-06 | 15 |
 | [ ] | BE-08 | P1 | Alembic | BE-06 | 16 |

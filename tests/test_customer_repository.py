@@ -1,13 +1,15 @@
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.customers.models import Customer, CustomerStatus
-from app.customers.repository import CustomerRepository
+from app.customers.repository import CustomerRepository, is_email_unique_violation
 
 
 def test_add_persists_customer(db_session: Session) -> None:
@@ -171,3 +173,65 @@ def test_update_status_persists_new_status(db_session: Session) -> None:
     refetched = repository.get_by_id(customer.id)
     assert refetched is not None
     assert refetched.status == CustomerStatus.BLOCKED
+
+
+def capture_integrity_error(
+    db_session: Session,
+    action: Callable[[], None],
+) -> IntegrityError:
+    with pytest.raises(IntegrityError) as exc_info:
+        action()
+    db_session.rollback()
+    return exc_info.value
+
+
+def insert_customer_raw(db_session: Session, values: dict[str, object]) -> None:
+    db_session.execute(
+        text(
+            "INSERT INTO customers (id, name, email, status, created_at) "
+            "VALUES (:id, :name, :email, :status, :created_at)"
+        ),
+        values,
+    )
+    db_session.commit()
+
+
+def test_is_email_unique_violation_true_for_duplicate_email(db_session: Session) -> None:
+    repository = CustomerRepository(db_session)
+    repository.add(Customer(name="Juan Pérez", email="duplicate@example.com"))
+
+    error = capture_integrity_error(
+        db_session,
+        lambda: repository.add(Customer(name="Ana López", email="duplicate@example.com")),
+    )
+
+    assert is_email_unique_violation(error) is True
+
+
+@pytest.mark.parametrize("case", ["primary_key", "status_check", "name_not_null"])
+def test_is_email_unique_violation_false_for_other_constraints(
+    db_session: Session,
+    case: str,
+) -> None:
+    repository = CustomerRepository(db_session)
+    existing = repository.add(Customer(name="Existing", email="existing@example.com"))
+    values: dict[str, object] = {
+        "id": uuid.uuid4().hex,
+        "name": "Other",
+        "email": "other@example.com",
+        "status": "ACTIVE",
+        "created_at": "2026-01-01 10:00:00",
+    }
+    if case == "primary_key":
+        values["id"] = existing.id.hex
+    elif case == "status_check":
+        values["status"] = "FOO"
+    else:
+        values["name"] = None
+
+    error = capture_integrity_error(
+        db_session,
+        lambda: insert_customer_raw(db_session, values),
+    )
+
+    assert is_email_unique_violation(error) is False

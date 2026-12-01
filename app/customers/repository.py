@@ -1,9 +1,17 @@
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.customers.models import Customer, CustomerStatus
+
+EMAIL_UNIQUE_VIOLATION = "UNIQUE constraint failed: customers.email"
+
+
+def is_email_unique_violation(error: IntegrityError) -> bool:
+    """SQLite-specific: True only when the UNIQUE constraint on customers.email failed."""
+    return str(error.orig) == EMAIL_UNIQUE_VIOLATION
 
 
 class CustomerRepository:

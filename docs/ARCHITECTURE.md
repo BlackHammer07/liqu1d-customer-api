@@ -196,7 +196,7 @@ Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: 
   - `Base.metadata.create_all` (tras importar los modelos) y `drop_all` al terminar, con una BD nueva por test;
   - `app.dependency_overrides[get_db]`.
 - **El cliente de pruebas no ejecuta el lifespan,** para no tocar el archivo `customers.db`: se crea `TestClient(app)` sin el contexto `with`. Si el lifespan llegara a ejecutarse, debe usar el engine de la configuración, no el de test.
-- **Tests unitarios del service:** solo donde aportan cobertura que no se alcanza vía HTTP (R-DB-1, simulando un `IntegrityError` con un repository falso o un monkeypatch).
+- **Tests del repository y del service para R-DB-1:** usan violaciones **reales** de SQLite (email duplicado, PK duplicado, CHECK, NOT NULL; las que no son de email, con SQL directo) y nunca mensajes de error fabricados. Para simular la carrera o un error ajeno al email, se aplica `monkeypatch` sobre los métodos del repository (`get_by_email`, `add`). En el test de un error ajeno al email con el email ya existente, `get_by_email` devuelve `None` solo en la primera llamada (el pre-chequeo), delega en el método real en las siguientes y se verifica que hubo exactamente una llamada. Así el test detecta cualquier consulta posterior al rollback.
 - **BE-AC-10:** se registra una ruta que lanza `RuntimeError` en una app creada dentro del test y se usa `TestClient(app, raise_server_exceptions=False)`; de lo contrario, el cliente relanza la excepción en lugar de devolver el 500.
 - **BE-AC-12:** se inserta con SQL directo (`text("INSERT ...")`) un status inválido y se verifica que lanza `IntegrityError`.
 - No hay una cifra mínima de tests: el criterio es cubrir cada AC con prueba automatizada.
