@@ -113,6 +113,14 @@ BASE_URL=http://localhost:8000
 
 Si un frontend se sirve desde otro origen, ese origen debe incluirse en `CORS_ORIGINS` (separado por comas).
 
+## Integración con customer-dashboard
+
+El dashboard de clientes (`customer-dashboard`) consume esta API con solo `GET /customers`.
+
+- `PUBLIC_API_BASE_URL=http://localhost:8000` apunta el dashboard a esta API.
+- El origen del dashboard debe estar en `CORS_ORIGINS` (por defecto `http://localhost:5173`; ver "Configuración").
+- Si cambias el puerto de cualquiera de los dos servicios, ajusta `PUBLIC_API_BASE_URL` y `CORS_ORIGINS` en consecuencia.
+
 ## Endpoints
 
 | Método | Ruta | Descripción | Respuestas |
