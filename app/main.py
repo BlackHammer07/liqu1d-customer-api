@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.customers.models  # noqa: F401  (registers tables)
 from app import health
 from app.config import get_settings
 from app.database import Base, engine

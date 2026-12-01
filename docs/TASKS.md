@@ -15,7 +15,7 @@
 | Estado | ID | Prio | Tarea | Depende de | AC |
 |---|---|---|---|---|---|
 | [x] | BE-01 | P0 | Base del proyecto, configuración, BD, app y `/health` | — | 01, 14 |
-| [ ] | BE-02 | P0 | Modelo ORM y schemas Pydantic | BE-01 | 03, 05, 12 |
+| [x] | BE-02 | P0 | Modelo ORM y schemas Pydantic | BE-01 | 03, 05, 12 |
 | [ ] | BE-03 | P0 | Errores de dominio y handlers | BE-01 | 10 |
 | [ ] | BE-04 | P0 | Repository | BE-02 | 06, 07 |
 | [ ] | BE-05 | P0 | Service | BE-03, BE-04 | 04, 11 |

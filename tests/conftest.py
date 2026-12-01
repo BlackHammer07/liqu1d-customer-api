@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import app.customers.models  # noqa: F401  (registers tables)
 from app.config import get_settings
 from app.database import Base, get_db
 
