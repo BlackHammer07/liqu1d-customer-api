@@ -211,6 +211,11 @@ docker run -d -p 8000:8000 -v customer-data:/data customer-api
 
 Sin el volumen montado en `/data`, los datos se pierden al eliminar el contenedor.
 
+Compose antepone el nombre del proyecto a los volúmenes: con el nombre por defecto (el del directorio), el volumen
+real es `customer-api_customer-data`; puedes comprobarlo con `docker volume ls`. Por eso,
+`docker run -v customer-data:/data` usa un volumen **independiente** y no comparte los datos con el de Compose.
+Para reutilizar los datos de Compose sin Compose, indica el nombre real del volumen en `-v`.
+
 La imagen base `python:3.12-slim` es una etiqueta mutable. Para recibir actualizaciones de seguridad hay que
 reconstruir con una base actualizada:
 
