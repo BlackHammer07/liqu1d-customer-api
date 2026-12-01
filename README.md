@@ -37,11 +37,9 @@ y añade las herramientas de pruebas y lint (Pytest, httpx2 y Ruff).
 Clona el repositorio y entra en el directorio:
 
 ```bash
-git clone <URL-DEL-REPOSITORIO>
-cd customer-api
+git clone https://github.com/BlackHammer07/liqu1d-customer-api.git
+cd liqu1d-customer-api
 ```
-
-> Sustituye `<URL-DEL-REPOSITORIO>` por la URL real del repositorio cuando esté disponible.
 
 Crea y activa un entorno virtual. En PowerShell:
 
@@ -212,7 +210,8 @@ docker run -d -p 8000:8000 -v customer-data:/data customer-api
 Sin el volumen montado en `/data`, los datos se pierden al eliminar el contenedor.
 
 Compose antepone el nombre del proyecto a los volúmenes: con el nombre por defecto (el del directorio), el volumen
-real es `customer-api_customer-data`; puedes comprobarlo con `docker volume ls`. Por eso,
+real es `<directorio>_customer-data`, por ejemplo `liqu1d-customer-api_customer-data` si clonaste el repositorio
+con su nombre por defecto; puedes comprobarlo con `docker volume ls`. Por eso,
 `docker run -v customer-data:/data` usa un volumen **independiente** y no comparte los datos con el de Compose.
 Para reutilizar los datos de Compose sin Compose, indica el nombre real del volumen en `-v`.
 
@@ -228,7 +227,7 @@ datos. Úsalo solo si quieres borrarlos.
 
 ## Integración con customer-dashboard
 
-El dashboard de clientes (`customer-dashboard`) consume esta API con `GET /customers` y `GET /customers/{customer_id}`.
+El dashboard de clientes ([`customer-dashboard`](https://github.com/BlackHammer07/liqu1d-customer-dashboard)) consume esta API con `GET /customers` y `GET /customers/{customer_id}`.
 
 - `PUBLIC_API_BASE_URL=http://localhost:8000` apunta el dashboard a esta API.
 - El origen del dashboard debe estar en `CORS_ORIGINS` (por defecto `http://localhost:5173`; ver "Configuración").
