@@ -251,7 +251,20 @@ Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: 
     - La BD rechaza con `IntegrityError` un email duplicado (R-DB-1) y un estado inválido insertados por SQL.
     - `downgrade base` y `upgrade head` funcionan.
 - **Docker (BE-09):**
-  - Imagen `python:3.12-slim`, usuario sin privilegios, `EXPOSE 8000`.
-  - `docker-compose.yml` con un volumen para el archivo SQLite (`DATABASE_URL=sqlite:////data/customers.db`).
-  - Si BE-08 está hecha, el comando ejecuta `alembic upgrade head && uvicorn ...`; si no, solo uvicorn.
+  - **Imagen:**
+    - una sola etapa con `python:3.12-slim`, una etiqueta mutable: las actualizaciones de seguridad requieren reconstruir con `--pull`;
+    - solo las dependencias de runtime (`requirements.txt`);
+    - se copian `app/`, `alembic/` y `alembic.ini`;
+    - usuario sin privilegios con UID fijo, propietario de `/data`;
+    - `EXPOSE 8000`.
+  - **`ENV DATABASE_URL=sqlite:////data/customers.db`** por defecto: la imagen funciona también sin Compose si se monta un volumen en `/data`.
+  - **`HEALTHCHECK`** sobre `/health` con `urllib` de la stdlib, sin curl ni wget.
+  - **`CMD`:** `sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"`. Si la migración falla, la API no arranca; la aplicación sigue sin migrar por sí misma (D12).
+  - **`.dockerignore`:** excluye `.git`, `.venv`, cachés, `tests/`, `docs/`, `.env*` y los archivos SQLite (`*.db`, `*.db-wal`, `*.db-shm`, `*.db-journal`, `*.sqlite3`).
+  - **`docker-compose.yml`** con un único servicio `api`:
+    - puerto `${API_PORT:-8000}:8000` y `CORS_ORIGINS` con `http://localhost:5173` por defecto;
+    - `DATABASE_URL` explícita;
+    - volumen con nombre `customer-data:/data`;
+    - `restart: unless-stopped`.
+    - `docker compose down -v` es destructivo: borra el volumen.
 - **P2:** mypy (`strict` razonable) y un workflow de CI con ruff y pytest (más mypy).

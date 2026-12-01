@@ -109,11 +109,11 @@
 
 ### BE-09 · P1 · Docker
 - **Entregables:**
-  - `Dockerfile` (`python:3.12-slim`, usuario sin privilegios).
-  - `docker-compose.yml` con un volumen para SQLite.
-  - `.dockerignore`.
-  - Sección en el README.
-  - Si BE-08 está hecha, ejecuta `alembic upgrade head` antes de uvicorn.
+  - `Dockerfile` (`python:3.12-slim`, usuario sin privilegios, `DATABASE_URL` por defecto en `/data`, `HEALTHCHECK` con la stdlib, `alembic upgrade head && exec uvicorn`).
+  - `docker-compose.yml` (servicio `api`, `${API_PORT:-8000}`, volumen con nombre `customer-data`).
+  - `.dockerignore` (incluidos los auxiliares de SQLite: `*.db-wal`, `*.db-shm` y `*.db-journal`).
+  - Sección en el README: construcción, ejecución con y sin Compose, persistencia, actualización de la imagen base y la operación destructiva `down -v`.
+- **Verificación:** proyecto Compose único por ejecución y limpieza solo de lo propio; usuario no root; `healthy`; API en el 8010 (comprobando antes que está libre); persistencia tras `down`/`up` y `--force-recreate`; pytest + Ruff.
 - **AC:** BE-AC-17.
 
 ### BE-10 · P2 · mypy
