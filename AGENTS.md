@@ -44,7 +44,7 @@ ruff check . && ruff format --check .
   - el service contiene las reglas de negocio y no importa `fastapi`;
   - el repository es el único que usa `Session` y consultas.
 - Respeta la tabla de dependencias permitidas de ARCHITECTURE §3.
-- SQLAlchemy 2.0: `Mapped[...]`, `mapped_column`, `select()`. No uses `session.query()`.
+- SQLAlchemy 2.x (API estilo 2.0): `Mapped[...]`, `mapped_column`, `select()`. No uses `session.query()`.
 - Pydantic v2: `model_config = ConfigDict(...)`, `field_validator`, `model_dump`. No uses `class Config`, `@validator` ni `.dict()`.
 - Errores de dominio: subclases de `DomainError`. No uses `HTTPException` en el service.
 - **Transacciones:** ante un error en el commit, siempre `rollback()` y relanzar. Un `IntegrityError` solo se traduce a 409 si el email ya existe (SPEC R-DB-1).

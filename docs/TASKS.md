@@ -14,7 +14,7 @@
 
 | Estado | ID | Prio | Tarea | Depende de | AC |
 |---|---|---|---|---|---|
-| [ ] | BE-01 | P0 | Base del proyecto, configuración, BD, app y `/health` | — | 01, 14 |
+| [x] | BE-01 | P0 | Base del proyecto, configuración, BD, app y `/health` | — | 01, 14 |
 | [ ] | BE-02 | P0 | Modelo ORM y schemas Pydantic | BE-01 | 03, 05, 12 |
 | [ ] | BE-03 | P0 | Errores de dominio y handlers | BE-01 | 10 |
 | [ ] | BE-04 | P0 | Repository | BE-02 | 06, 07 |
@@ -33,7 +33,7 @@
   - `.gitignore` (Python, `.venv`, `.env`, `*.db`, cachés).
   - `.gitattributes` (`* text=auto eol=lf`).
   - `requirements.txt` con fastapi, uvicorn[standard], sqlalchemy, pydantic, pydantic-settings y email-validator.
-  - `requirements-dev.txt` con `-r requirements.txt`, pytest, httpx y ruff. Versiones exactas en ambos.
+  - `requirements-dev.txt` con `-r requirements.txt`, pytest, httpx2 y ruff. Versiones exactas en ambos.
   - `pyproject.toml` con la configuración de ruff y pytest.
   - `.env.example`.
   - `app/__init__.py`, `app/config.py`, `app/database.py`, `app/health.py`, `app/main.py`.

@@ -8,9 +8,9 @@
 | Framework | FastAPI | Endpoints síncronos (`def`); FastAPI los ejecuta en un threadpool |
 | Validación | Pydantic v2 + `email-validator` | |
 | Configuración | `pydantic-settings` | |
-| ORM | SQLAlchemy 2.0 | Estilo tipado (`Mapped[...]`, `select()`) |
+| ORM | SQLAlchemy 2.x (API estilo 2.0) | Estilo tipado (`Mapped[...]`, `select()`) |
 | Base de datos | SQLite | `DATABASE_URL`, por defecto `sqlite:///./customers.db` |
-| Tests | Pytest + `fastapi.testclient.TestClient` (requiere `httpx`) | |
+| Tests | Pytest + `fastapi.testclient.TestClient` (requiere `httpx2`) | |
 | Lint y formato | Ruff | |
 | Migraciones | Alembic | P1 |
 | Contenedores | Docker + Docker Compose | P1 |
