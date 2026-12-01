@@ -1,0 +1,14 @@
+services:
+  api:
+    build: .
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: sqlite:////data/customers.db
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    volumes:
+      - customer-data:/data
+    restart: unless-stopped
+
+volumes:
+  customer-data: {}

@@ -6,7 +6,7 @@
   - **P0:** obligatorio. Solo depende de otras P0; con todas las P0 completas, el repo es entregable.
   - **P1:** valorado.
   - **P2:** opcional, de última prioridad.
-- **Estado:** `[ ]` pendiente · `[x]` completada. Solo se marca en el commit aprobado por el responsable técnico.
+- **Estado:** `[ ]` pendiente · `[x]` completada · `[-]` descartada para esta entrega (no implementada). Solo se marca en el commit aprobado por el responsable técnico.
 - **Commit:** `type(scope): summary [TASK-ID]`, por ejemplo `feat(customers): add customer service [BE-05]`. Lo hace el ejecutor (o el responsable) **únicamente después de la aprobación explícita** del responsable.
 - **Verificación estándar** (desde BE-01): `pytest -q` y `ruff check . && ruff format --check .`.
 
@@ -22,9 +22,9 @@
 | [x] | BE-06 | P0 | Router `/customers` + pruebas de API | BE-05 | 02–10, 13 |
 | [x] | BE-07 | P0 | README | BE-06 | 15 |
 | [x] | BE-08 | P1 | Alembic | BE-06 | 16 |
-| [ ] | BE-09 | P1 | Docker | BE-06 | 17 |
-| [ ] | BE-10 | P2 | mypy | BE-06 | 18 |
-| [ ] | BE-11 | P2 | CI (GitHub Actions) | BE-06 | 19 |
+| [x] | BE-09 | P1 | Docker | BE-06 | 17 |
+| [-] | BE-10 | P2 | mypy (descartada para esta entrega) | BE-06 | 18 |
+| [-] | BE-11 | P2 | CI (GitHub Actions) (descartada para esta entrega) | BE-06 | 19 |
 
 ## Detalle
 

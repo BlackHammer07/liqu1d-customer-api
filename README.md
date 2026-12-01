@@ -170,6 +170,57 @@ perder datos:
 
 `alembic upgrade head` sobre esa base de datos falla porque la tabla ya existe, y no altera los datos.
 
+## Docker
+
+Construir y arrancar el contenedor:
+
+```bash
+docker compose up -d --build
+```
+
+El puerto del host es configurable. En bash:
+
+```bash
+API_PORT=8010 docker compose up -d --build
+```
+
+En PowerShell:
+
+```powershell
+$env:API_PORT='8010'
+docker compose up -d --build
+```
+
+Consultar estado y logs:
+
+```bash
+docker compose ps
+docker compose logs api
+```
+
+Las migraciones se aplican al arrancar el contenedor, antes de uvicorn. Si la migración falla, la API no
+arranca. Los datos viven en el volumen `customer-data` y sobreviven a `docker compose down` y a un nuevo
+`docker compose up`.
+
+Sin Compose:
+
+```bash
+docker build -t customer-api .
+docker run -d -p 8000:8000 -v customer-data:/data customer-api
+```
+
+Sin el volumen montado en `/data`, los datos se pierden al eliminar el contenedor.
+
+La imagen base `python:3.12-slim` es una etiqueta mutable. Para recibir actualizaciones de seguridad hay que
+reconstruir con una base actualizada:
+
+```bash
+docker compose build --pull
+```
+
+**Operación destructiva:** `docker compose down -v` elimina el volumen `customer-data` y, con él, todos los
+datos. Úsalo solo si quieres borrarlos.
+
 ## Integración con customer-dashboard
 
 El dashboard de clientes (`customer-dashboard`) consume esta API con `GET /customers` y `GET /customers/{customer_id}`.
@@ -414,6 +465,10 @@ alembic/
 └── versions/
     └── 0001_create_customers.py
 
+Dockerfile               # imagen de la API
+docker-compose.yml       # servicio api y volumen de datos
+.dockerignore
+
 app/
 ├── __init__.py
 ├── main.py              # create_app(), CORS, handlers y routers
@@ -458,6 +513,9 @@ tests/
 - La base de datos aplica una restricción CHECK para los estados permitidos.
 - El esquema se gestiona con Alembic (`alembic upgrade head`); la API no migra al arrancar y no borra datos
   automáticamente.
+- La imagen Docker usa solo dependencias de runtime, ejecuta la API con un usuario sin privilegios, aplica
+  las migraciones antes de uvicorn, persiste SQLite en un volumen y comprueba `/health` con un healthcheck
+  basado en la stdlib.
 - Los errores 500 son genéricos y no exponen detalles internos; los handlers no registran el mensaje de la
   excepción y SQLAlchemy oculta los parámetros SQL con `hide_parameters=True`.
 
