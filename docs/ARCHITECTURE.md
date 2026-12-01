@@ -150,7 +150,7 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
 | `add(customer: Customer) -> Customer` | `add` → `commit` → `refresh`. Ante **cualquier** excepción en el commit: `rollback()` y relanzar |
 | `get_by_id(customer_id: UUID) -> Customer \| None` | |
 | `get_by_email(email: str) -> Customer \| None` | |
-| `list(status: CustomerStatus \| None = None) -> list[Customer]` | Ordena por `created_at DESC, id ASC` |
+| `list_customers(status: CustomerStatus \| None = None) -> list[Customer]` | Ordena por `created_at DESC, id ASC` |
 | `update_status(customer: Customer, status: CustomerStatus) -> Customer` | `commit`/`refresh`, con `rollback` ante una excepción |
 
 ### `customers/service.py`
@@ -164,7 +164,7 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
 **`get(customer_id) -> Customer`**
 - `CustomerNotFoundError` si no existe.
 
-**`list(status) -> list[Customer]`**
+**`list_customers(status) -> list[Customer]`**
 
 **`update_status(customer_id, data: CustomerStatusUpdate) -> Customer`**
 - `CustomerNotFoundError` si no existe.
