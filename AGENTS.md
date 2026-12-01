@@ -42,7 +42,7 @@ ruff check . && ruff format --check .
 - **Capas:**
   - el router solo maneja HTTP;
   - el service contiene las reglas de negocio y no importa `fastapi`;
-  - el repository es el único que usa `Session` y consultas.
+  - el repository es el único que ejecuta consultas con la `Session`; `dependencies.py` solo la inyecta para construir el repository y el service.
 - Respeta la tabla de dependencias permitidas de ARCHITECTURE §3.
 - SQLAlchemy 2.x (API estilo 2.0): `Mapped[...]`, `mapped_column`, `select()`. No uses `session.query()`.
 - Pydantic v2: `model_config = ConfigDict(...)`, `field_validator`, `model_dump`. No uses `class Config`, `@validator` ni `.dict()`.

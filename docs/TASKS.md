@@ -74,7 +74,7 @@
 
 ### BE-06 · P0 · Router y pruebas de API
 - **Entregables:**
-  - `app/customers/router.py` y su registro en `create_app`.
+  - `app/customers/dependencies.py` (`get_customer_service`), `app/customers/router.py` y su registro en `create_app`.
   - `ErrorResponse` para OpenAPI.
   - `tests/test_customers.py` con **todos** los escenarios BE-AC-02…09.
 - **AC:**

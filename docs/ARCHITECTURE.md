@@ -36,7 +36,7 @@ customer-api/
 │   ├── main.py              # create_app(), lifespan, CORS, handlers, routers; expone `app`
 │   ├── config.py            # Settings (DATABASE_URL, CORS_ORIGINS) + get_settings()
 │   ├── database.py          # Base, engine, SessionLocal, get_db()   (NO importa modelos)
-│   ├── errors.py            # DomainError + register_exception_handlers(app)
+│   ├── errors.py            # DomainError, ErrorResponse + register_exception_handlers(app)
 │   ├── health.py            # router GET /health
 │   └── customers/
 │       ├── __init__.py
@@ -45,7 +45,8 @@ customer-api/
 │       ├── exceptions.py    # CustomerNotFoundError, EmailAlreadyExistsError
 │       ├── repository.py    # CustomerRepository
 │       ├── service.py       # CustomerService
-│       └── router.py        # endpoints /customers + get_customer_service()
+│       ├── dependencies.py  # get_customer_service(): construye repository + service por petición
+│       └── router.py        # endpoints /customers
 ├── tests/
 │   ├── conftest.py          # BD en memoria, override de get_db, client
 │   ├── test_health.py
@@ -66,16 +67,19 @@ customer-api/
 HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLite
           │             │
        schemas.py   exceptions.py → errors.DomainError → handlers (errors.py)
+
+dependencies.py (composición por petición): get_db() → CustomerRepository(session) → CustomerService → router
 ```
 
 | Módulo | Responsabilidad | Puede importar | No puede importar |
 |---|---|---|---|
-| `router.py` | HTTP: parámetros, status codes, headers y `response_model`; delega en el service | `service`, `schemas`, `database.get_db` | `repository`, `models` (salvo `CustomerStatus`), `sqlalchemy` |
+| `router.py` | HTTP: parámetros, status codes, headers y `response_model`; delega en el service | `service` (tipo `CustomerService`), `schemas`, `dependencies`, `errors.ErrorResponse`, `models.CustomerStatus` (solo el enum, para validar el filtro `?status=`) | `repository`, `database`, el modelo ORM `Customer`, `sqlalchemy` (incluida `Session`) |
+| `dependencies.py` | Composición: crea `CustomerRepository(session)` y `CustomerService` por petición | `fastapi.Depends`, `sqlalchemy.orm.Session`, `database.get_db`, `repository`, `service` | `router`, `models` |
 | `service.py` | Reglas de negocio (R-BUS-*, R-DB-1); lanza excepciones de dominio | `repository`, `models`, `exceptions`, `schemas` | `fastapi` |
 | `repository.py` | Acceso a datos, transacción por operación (commit, refresh y rollback) | `models`, `sqlalchemy` | `fastapi`, `schemas`, `exceptions` |
 | `models.py` | Mapeo ORM y enum de dominio | `database.Base`, `sqlalchemy` | resto de la app |
 | `schemas.py` | Contratos de entrada y salida, normalización | `models.CustomerStatus`, `pydantic` | `sqlalchemy`, `fastapi` |
-| `errors.py` | Excepción base y handlers globales | `fastapi` | módulos de feature |
+| `errors.py` | Excepción base, modelo `ErrorResponse` y handlers globales | `fastapi`, `pydantic` | módulos de feature |
 
 ## 4. Diseño por módulo
 
@@ -137,6 +141,7 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
   - `Exception` → `logger.error("Unhandled %s on %s %s", <tipo>, <método>, <ruta>)` y luego 500 `{"detail": "Internal server error", "code": "INTERNAL_ERROR"}`. Se usa `logger.error` sin `exc_info` (no `logger.exception`) para no registrar el mensaje de la excepción, que podría contener PII.
   - Riesgo residual conocido: Starlette vuelve a lanzar la excepción tras el handler de 500 y el servidor (uvicorn) registra la traza completa. La principal fuente de PII en esas trazas, los parámetros SQL, queda cubierta por `hide_parameters=True`.
 - Los 422 se dejan con el handler por defecto de FastAPI.
+- `class ErrorResponse(BaseModel)` con `detail: str` y `code: str`. Solo documenta en OpenAPI las respuestas 404/409 del contrato.
 
 ### `customers/exceptions.py`
 - `CustomerNotFoundError(DomainError)`: 404 `CUSTOMER_NOT_FOUND`.
@@ -171,14 +176,18 @@ Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: 
 **`update_status(customer_id, data: CustomerStatusUpdate) -> Customer`**
 - `CustomerNotFoundError` si no existe.
 
+### `customers/dependencies.py`
+- `get_customer_service(db: Annotated[Session, Depends(get_db)]) -> CustomerService` devuelve `CustomerService(CustomerRepository(db))`: un repository y un service nuevos por petición, sobre la sesión de `get_db`.
+- Es el único punto donde se ensamblan las capas, y lo que se sobrescribe en los tests a través de `get_db`.
+
 ### `customers/router.py`
 - `router = APIRouter(prefix="/customers", tags=["customers"])`. Las rutas usan `""` y `"/{customer_id}"`, para que `/customers` funcione sin redirección por la barra final.
-- `get_customer_service(db: Session = Depends(get_db)) -> CustomerService`.
+- El service se recibe con `ServiceDep = Annotated[CustomerService, Depends(get_customer_service)]`, importando `get_customer_service` de `dependencies.py`.
 - `POST ""`: `status_code=201`, `response_model=CustomerRead`; fija `response.headers["Location"] = f"/customers/{customer.id}"`.
 - `GET ""`: `status: CustomerStatus | None = Query(default=None)`, `response_model=list[CustomerRead]`.
 - `GET "/{customer_id}"`: `customer_id: UUID`.
 - `PATCH "/{customer_id}/status"`.
-- Documentación OpenAPI con `responses={404: ..., 409: ...}` usando un modelo `ErrorResponse(detail: str, code: str)`.
+- Documentación OpenAPI con `responses={404: ..., 409: ...}` usando el modelo `ErrorResponse(detail: str, code: str)` de `app/errors.py`.
 
 ### `main.py`
 - `create_app() -> FastAPI`:
