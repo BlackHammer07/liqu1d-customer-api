@@ -85,11 +85,20 @@ cp .env.example .env
 | `DATABASE_URL` | `sqlite:///./customers.db` | Conexión a la base de datos SQLite. |
 | `CORS_ORIGINS` | `http://localhost:5173` | Orígenes permitidos por CORS, separados por comas. |
 
-La base de datos `customers.db` se crea en el directorio desde el que se ejecuta uvicorn (la raíz del
-repositorio si sigues estas instrucciones). Las tablas se crean al iniciar el servidor. Para reiniciar los
-datos, detén el servidor y borra el archivo `customers.db`.
+La base de datos `customers.db` se crea en el directorio desde el que ejecutas `alembic upgrade head` (la
+raíz del repositorio si sigues estas instrucciones). El esquema lo gestiona Alembic y no se crea al arrancar
+la API. Para reiniciar los datos, detén el servidor, borra el archivo `customers.db` y ejecuta
+`alembic upgrade head`.
 
 ## Ejecución
+
+Antes de arrancar la API por primera vez, crea el esquema aplicando las migraciones:
+
+```bash
+alembic upgrade head
+```
+
+Después, inicia el servidor:
 
 ```bash
 uvicorn app.main:app --reload
@@ -112,6 +121,54 @@ BASE_URL=http://localhost:8000
 ```
 
 Si un frontend se sirve desde otro origen, ese origen debe incluirse en `CORS_ORIGINS` (separado por comas).
+
+## Migraciones
+
+El esquema se gestiona con Alembic y se aplica sobre la base de datos indicada por `DATABASE_URL`. La API no
+crea ni migra tablas al arrancar, y nunca borra datos de forma automática.
+
+### Uso normal
+
+```bash
+alembic upgrade head   # aplica las migraciones pendientes
+alembic current        # muestra la revisión aplicada
+alembic check          # comprueba que no hay diferencias pendientes con el modelo
+```
+
+### Operaciones destructivas
+
+`alembic downgrade -1` y `alembic downgrade base` revierten migraciones y **borran la tabla `customers` y
+sus datos**. Úsalas solo con bases de datos desechables. Para reiniciar una base de datos de desarrollo,
+detén el servidor, borra `customers.db` y ejecuta `alembic upgrade head`.
+
+### Adoptar una base de datos creada con `create_all`
+
+Si tienes una base de datos heredada creada por versiones anteriores que usaban `create_all`, adóptala sin
+perder datos:
+
+1. Haz una copia de seguridad del archivo de base de datos y consérvala.
+2. Comprueba la compatibilidad del esquema antes de marcar la versión. Desde la raíz del repositorio:
+
+   ```bash
+   python -c "import app.customers.models; from alembic.autogenerate import compare_metadata; from alembic.migration import MigrationContext; from sqlalchemy import create_engine; from app.config import get_settings; from app.database import Base; c = create_engine(get_settings().database_url, hide_parameters=True).connect(); print(compare_metadata(MigrationContext.configure(c), Base.metadata))"
+   ```
+
+   Debe mostrar `[]`. Esta comparación revisa tablas, columnas, tipos, nulabilidad y la restricción UNIQUE, pero
+   **no compara las restricciones CHECK**: no es una garantía completa. Revisa también el DDL de la tabla:
+
+   ```bash
+   python -c "from sqlalchemy import create_engine, text; from app.config import get_settings; c = create_engine(get_settings().database_url, hide_parameters=True).connect(); print(c.execute(text('SELECT sql FROM sqlite_master WHERE name = :n'), {'n': 'customers'}).scalar())"
+   ```
+
+   Debe incluir `CONSTRAINT uq_customers_email UNIQUE (email)` y
+   `CONSTRAINT customer_status CHECK (status IN ('ACTIVE', 'PENDING', 'BLOCKED'))`. Si alguna de las dos
+   comprobaciones no coincide, no continúes.
+3. Registra la revisión sin modificar el esquema: `alembic stamp 0001`.
+4. Ejecuta `alembic check`; debe indicar que no hay nuevas operaciones. Si detecta diferencias, restaura la
+   copia de seguridad. `alembic check` tiene la misma limitación que el paso 2: no valida las restricciones
+   CHECK.
+
+`alembic upgrade head` sobre esa base de datos falla porque la tabla ya existe, y no altera los datos.
 
 ## Integración con customer-dashboard
 
@@ -334,7 +391,8 @@ pytest -q
 ```
 
 Las pruebas cubren schemas, el modelo y sus restricciones de base de datos (UNIQUE y CHECK), repository,
-service, errores y la API HTTP completa. Usan SQLite en memoria y no tocan `customers.db`.
+service, errores, la API HTTP completa y las migraciones de Alembic. Usan SQLite en memoria o bases
+temporales y no tocan `customers.db`.
 
 Lint y formato:
 
@@ -349,9 +407,16 @@ Capas: `router` → `service` → `repository` → ORM. `dependencies.py` es el 
 repository y un service por petición sobre la sesión de base de datos.
 
 ```text
+alembic.ini              # configuración de Alembic
+alembic/
+├── env.py               # configuración de la conexión y target_metadata
+├── script.py.mako
+└── versions/
+    └── 0001_create_customers.py
+
 app/
 ├── __init__.py
-├── main.py              # create_app(), lifespan, CORS, handlers y routers
+├── main.py              # create_app(), CORS, handlers y routers
 ├── config.py            # Settings y get_settings()
 ├── database.py          # Base, engine, SessionLocal y get_db()
 ├── errors.py            # DomainError, ErrorResponse y handlers globales
@@ -375,7 +440,8 @@ tests/
 ├── test_customer_repository.py
 ├── test_customer_service.py
 ├── test_errors.py
-└── test_customers.py
+├── test_customers.py
+└── test_migrations.py
 ```
 
 ## Decisiones técnicas
@@ -390,6 +456,8 @@ tests/
 - La unicidad del email se protege en tres niveles: pre-chequeo en el service, restricción UNIQUE en la
   base de datos e identificación explícita de la violación UNIQUE de `email` en SQLite.
 - La base de datos aplica una restricción CHECK para los estados permitidos.
+- El esquema se gestiona con Alembic (`alembic upgrade head`); la API no migra al arrancar y no borra datos
+  automáticamente.
 - Los errores 500 son genéricos y no exponen detalles internos; los handlers no registran el mensaje de la
   excepción y SQLAlchemy oculta los parámetros SQL con `hide_parameters=True`.
 
@@ -399,7 +467,7 @@ tests/
 - Sin paginación: el listado devuelve todos los clientes.
 - La identificación de la violación UNIQUE del email es específica de SQLite; usar otro motor exige
   adaptarla.
-- El esquema se crea al arrancar la aplicación; todavía no hay migraciones.
+- El esquema no se crea automáticamente: hay que ejecutar `alembic upgrade head` antes de arrancar la API.
 - No hay reglas de transición entre estados: cualquier estado válido puede pasar a cualquier otro.
 - `EmailStr` acepta direcciones con nombre visible (`Nombre <email>`) y guarda solo la dirección.
 - Logs: los handlers registran solo el tipo de excepción, el método y la ruta, y SQLAlchemy oculta los

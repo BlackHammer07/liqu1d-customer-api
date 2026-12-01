@@ -21,7 +21,7 @@
 | [x] | BE-05 | P0 | Service | BE-03, BE-04 | 04, 11 |
 | [x] | BE-06 | P0 | Router `/customers` + pruebas de API | BE-05 | 02–10, 13 |
 | [x] | BE-07 | P0 | README | BE-06 | 15 |
-| [ ] | BE-08 | P1 | Alembic | BE-06 | 16 |
+| [x] | BE-08 | P1 | Alembic | BE-06 | 16 |
 | [ ] | BE-09 | P1 | Docker | BE-06 | 17 |
 | [ ] | BE-10 | P2 | mypy | BE-06 | 18 |
 | [ ] | BE-11 | P2 | CI (GitHub Actions) | BE-06 | 19 |
