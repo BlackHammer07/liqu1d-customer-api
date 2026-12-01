@@ -153,13 +153,15 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
 | `list_customers(status: CustomerStatus \| None = None) -> list[Customer]` | Ordena por `created_at DESC, id ASC` |
 | `update_status(customer: Customer, status: CustomerStatus) -> Customer` | `commit`/`refresh`, con `rollback` ante una excepción |
 
+Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: devuelve `True` solo si `str(error.orig) == "UNIQUE constraint failed: customers.email"` (constante `EMAIL_UNIQUE_VIOLATION`). Específica de SQLite; distingue el PK duplicado (`customers.id`), CHECK y NOT NULL. Migrar a otro motor exige adaptar esta función.
+
 ### `customers/service.py`
 `CustomerService(repository: CustomerRepository)` con estos métodos:
 
 **`create(data: CustomerCreate) -> Customer`**
 1. Si `get_by_email` encuentra el email → `EmailAlreadyExistsError`.
 2. Crea `Customer(name, email, status=PENDING)` y llama a `repository.add`.
-3. Si ocurre `IntegrityError` (el repository ya hizo rollback): si `get_by_email` lo encuentra ahora → `EmailAlreadyExistsError`; en otro caso → `raise` (termina en 500). Esto cumple R-DB-1 sin depender del texto del error del motor.
+3. Si ocurre `IntegrityError` (el repository ya hizo rollback): si `is_email_unique_violation(exc)` → `EmailAlreadyExistsError` (encadenado con `from exc`); en otro caso → `raise` (termina en 500).
 
 **`get(customer_id) -> Customer`**
 - `CustomerNotFoundError` si no existe.

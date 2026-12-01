@@ -68,7 +68,7 @@ Leyenda: **[OF]** = requisito oficial (`requirements/backend.pdf`) · **[PROP]**
 | R-BUS-1 | Al crear un cliente: `status = PENDING`, `id` y `created_at` los genera el servidor. |
 | R-BUS-2 | Un email que ya existe (tras normalizar) → 409 `EMAIL_ALREADY_EXISTS`; no se crea ningún registro. |
 | R-BUS-3 | Obtener o actualizar un cliente inexistente → 404 `CUSTOMER_NOT_FOUND`. |
-| R-DB-1 | Si ocurre un `IntegrityError`, se ejecuta **siempre** `session.rollback()`. Se traduce a `EMAIL_ALREADY_EXISTS` **solo** si, tras el rollback, ya existe un cliente con ese email. En cualquier otro caso se relanza y termina en 500 genérico. |
+| R-DB-1 | Si ocurre un `IntegrityError`, se ejecuta **siempre** `session.rollback()`. Se traduce a `EMAIL_ALREADY_EXISTS` **solo** si la violación corresponde a la restricción UNIQUE de `email`. En SQLite, el error original del driver es exactamente `UNIQUE constraint failed: customers.email`. En cualquier otro caso se relanza y termina en 500 genérico. |
 | R-ERR-1 | Una excepción no controlada → 500 `INTERNAL_ERROR`, sin traza ni detalles internos en el body. Se registra en el log del servidor sin PII. |
 
 ## 5. Contrato de API (compartido)

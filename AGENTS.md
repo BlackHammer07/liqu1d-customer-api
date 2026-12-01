@@ -47,7 +47,7 @@ ruff check . && ruff format --check .
 - SQLAlchemy 2.x (API estilo 2.0): `Mapped[...]`, `mapped_column`, `select()`. No uses `session.query()`.
 - Pydantic v2: `model_config = ConfigDict(...)`, `field_validator`, `model_dump`. No uses `class Config`, `@validator` ni `.dict()`.
 - Errores de dominio: subclases de `DomainError`. No uses `HTTPException` en el service.
-- **Transacciones:** ante un error en el commit, siempre `rollback()` y relanzar. Un `IntegrityError` solo se traduce a 409 si el email ya existe (SPEC R-DB-1).
+- **Transacciones:** ante un error en el commit, siempre `rollback()` y relanzar. Un `IntegrityError` solo se traduce a 409 si es la violación de UNIQUE sobre `email` (SPEC R-DB-1).
 - Importa los modelos antes de cualquier `Base.metadata.create_all()`.
 - Sin `print`: usa `logging`. Nunca registres emails ni otros datos personales.
 - No añadas dependencias que no figuren en ARCHITECTURE sin aprobación. Fija versiones exactas.
