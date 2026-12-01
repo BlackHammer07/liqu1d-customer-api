@@ -99,10 +99,12 @@
 
 ### BE-08 · P1 · Alembic
 - **Entregables:**
-  - `alembic.ini` y `alembic/` (`env.py` usa `Settings` e importa los modelos; `render_as_batch=True`).
+  - `alembic` fijado en `requirements.txt`; `alembic.ini` y `alembic/` (`env.py` usa `Settings` e importa los modelos; `render_as_batch=True`; `hide_parameters=True`).
   - Migración `0001_create_customers` con UNIQUE y CHECK.
-  - Eliminación de `create_all` del lifespan.
-  - Actualización del README.
+  - Eliminación de `create_all` del lifespan; `conftest.py` sin cambios.
+  - `tests/test_migrations.py`: coincidencia entre la migración y el modelo, restricciones y downgrade/upgrade.
+  - README: migraciones de uso normal separadas de las operaciones destructivas, y procedimiento manual para BD creadas con `create_all`.
+- **Verificación:** pytest + Ruff; BD temporal nueva (`upgrade`, `check`, esquema), `downgrade`/`upgrade`, la API sobre la BD migrada y la adopción de una BD heredada sin pérdida de datos. Después, el arquitecto adapta y ejecuta `int01-verify`.
 - **AC:** BE-AC-16; la suite completa sigue en verde.
 
 ### BE-09 · P1 · Docker

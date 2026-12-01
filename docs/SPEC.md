@@ -56,7 +56,7 @@ Leyenda: **[OF]** = requisito oficial (`requirements/backend.pdf`) · **[PROP]**
 | D9 | `created_at` se genera en UTC y se serializa en ISO-8601 con sufijo `Z`. |
 | D10 | Hay tres capas de protección contra duplicados: el service verifica antes de insertar, la BD tiene `UNIQUE(email)` y el `IntegrityError` se maneja según la regla R-DB-1. |
 | D11 | `status` también se protege en la BD con una CHECK constraint (`create_constraint=True`). |
-| D12 | Las tablas se crean en P0 con `create_all` al arrancar. En P1, Alembic reemplaza ese mecanismo. |
+| D12 | Las tablas se crean en P0 con `create_all` al arrancar. En P1 (BE-08), Alembic reemplaza ese mecanismo: el esquema se crea con `alembic upgrade head`, un paso explícito, y la API no migra al arrancar. Las BD existentes se adoptan con un procedimiento manual, sin borrar datos. |
 
 ## 4. Reglas de validación y negocio
 

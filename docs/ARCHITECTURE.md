@@ -63,7 +63,9 @@ customer-api/
 ├── .env.example
 ├── .gitignore
 └── .gitattributes
-# P1: alembic/, alembic.ini, Dockerfile, docker-compose.yml, .dockerignore
+# P1 (BE-08): alembic.ini, alembic/env.py, alembic/script.py.mako, alembic/versions/0001_create_customers.py,
+#             tests/test_migrations.py
+# P1 (BE-09): Dockerfile, docker-compose.yml, .dockerignore
 # P2: .github/workflows/ci.yml
 ```
 
@@ -109,6 +111,7 @@ dependencies.py (composición por petición): get_db() → CustomerRepository(se
 - En `app/main.py`, el lifespan hace un import explícito `import app.customers.models  # noqa: F401  (registers tables)` (o lo importa al inicio del módulo) **antes** de `Base.metadata.create_all(bind=engine)`.
 - `tests/conftest.py` importa `app.customers.models` antes de `create_all`.
 - En P1, `alembic/env.py` importa `app.customers.models` y usa `target_metadata = Base.metadata`.
+- **Desde BE-08**, la aplicación ya no ejecuta `create_all`: el esquema lo crea `alembic upgrade head`. `create_all` solo se mantiene en `tests/conftest.py`, para tener BD en memoria aisladas y rápidas. `tests/test_migrations.py` garantiza que la migración y el modelo coinciden.
 
 ### `customers/models.py`
 - `class CustomerStatus(StrEnum)` con ACTIVE, PENDING y BLOCKED.
@@ -198,7 +201,7 @@ Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: 
 ### `main.py`
 - `create_app() -> FastAPI`:
   - title y version;
-  - lifespan: importa los modelos y ejecuta `create_all`; en P1 se elimina tras introducir Alembic;
+  - lifespan: importaba los modelos y ejecutaba `create_all` hasta P0; se elimina en BE-08 (no hay migración automática al arrancar);
   - `CORSMiddleware(allow_origins=settings.cors_origin_list, allow_methods=["GET","POST","PATCH"], allow_headers=["Content-Type"])`;
   - `register_exception_handlers`;
   - `include_router` de health y customers.
@@ -227,9 +230,26 @@ Función de módulo `is_email_unique_violation(error: IntegrityError) -> bool`: 
 
 ## 7. Evolución P1 y P2
 - **Alembic (BE-08):**
-  - `alembic init alembic`; `env.py` lee `DATABASE_URL` de `Settings` e importa los modelos.
-  - Migración `0001_create_customers` con UNIQUE y CHECK. `render_as_batch=True` por SQLite.
-  - Se elimina `create_all` del lifespan y el README indica `alembic upgrade head`.
+  - **Dependencia:** `alembic` con versión exacta en `requirements.txt` (runtime, la necesita BE-09).
+  - **`alembic init alembic`:**
+    - `alembic.ini` con `script_location = %(here)s/alembic` y sin URL;
+    - `env.py` lee `DATABASE_URL` de `Settings`, importa los modelos y usa `render_as_batch=True` (SQLite);
+    - el engine se crea con `NullPool` y `hide_parameters=True`;
+    - `fileConfig(..., disable_existing_loggers=False)`;
+    - nunca se imprime la URL ni las credenciales.
+  - **Migración `0001_create_customers`:** `revision = "0001"`; misma tabla que el modelo, con PK `Uuid`, `uq_customers_email` y la CHECK `customer_status`. `downgrade` elimina la tabla.
+  - **Arranque:** se elimina `create_all` del lifespan. `alembic upgrade head` es un paso explícito antes de uvicorn (en BE-09, `alembic upgrade head && uvicorn`).
+  - **BD creadas con `create_all`:** se adoptan solo a mano:
+    1. copia de seguridad, que se conserva;
+    2. comprobar la compatibilidad con `compare_metadata` (`[]`);
+    3. `alembic stamp 0001`, que solo registra la revisión, sin modificar ni validar el esquema;
+    4. `alembic check`.
+    Nunca se borran datos automáticamente.
+  - **Pruebas (`tests/test_migrations.py`):** BD en `tmp_path`.
+    - Tras `upgrade head`, `compare_metadata` devuelve `[]`.
+    - La UNIQUE y la CHECK existen, con su nombre y contenido.
+    - La BD rechaza con `IntegrityError` un email duplicado (R-DB-1) y un estado inválido insertados por SQL.
+    - `downgrade base` y `upgrade head` funcionan.
 - **Docker (BE-09):**
   - Imagen `python:3.12-slim`, usuario sin privilegios, `EXPOSE 8000`.
   - `docker-compose.yml` con un volumen para el archivo SQLite (`DATABASE_URL=sqlite:////data/customers.db`).
