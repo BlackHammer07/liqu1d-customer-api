@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import app.customers.models  # noqa: F401  (registers tables)
 from app import health
 from app.config import get_settings
+from app.customers.router import router as customers_router
 from app.database import Base, engine
 from app.errors import register_exception_handlers
 
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(application)
     application.include_router(health.router)
+    application.include_router(customers_router)
     return application
 
 

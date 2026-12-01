@@ -2,6 +2,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +14,11 @@ class DomainError(Exception):
 
     def __init__(self) -> None:
         super().__init__(self.detail)
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+    code: str
 
 
 def register_exception_handlers(app: FastAPI) -> None:
