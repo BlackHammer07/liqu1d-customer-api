@@ -48,9 +48,15 @@ customer-api/
 │       ├── dependencies.py  # get_customer_service(): construye repository + service por petición
 │       └── router.py        # endpoints /customers
 ├── tests/
-│   ├── conftest.py          # BD en memoria, override de get_db, client
+│   ├── conftest.py                # BD en memoria, override de get_db, client
+│   ├── test_config.py
 │   ├── test_health.py
-│   └── test_customers.py    # (+ test_customer_service.py si aplica)
+│   ├── test_errors.py
+│   ├── test_customer_schemas.py
+│   ├── test_customer_models.py
+│   ├── test_customer_repository.py
+│   ├── test_customer_service.py
+│   └── test_customers.py          # pruebas de API (HTTP)
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── pyproject.toml
