@@ -115,7 +115,7 @@ Si un frontend se sirve desde otro origen, ese origen debe incluirse en `CORS_OR
 
 ## Integración con customer-dashboard
 
-El dashboard de clientes (`customer-dashboard`) consume esta API con solo `GET /customers`.
+El dashboard de clientes (`customer-dashboard`) consume esta API con `GET /customers` y `GET /customers/{customer_id}`.
 
 - `PUBLIC_API_BASE_URL=http://localhost:8000` apunta el dashboard a esta API.
 - El origen del dashboard debe estar en `CORS_ORIGINS` (por defecto `http://localhost:5173`; ver "Configuración").
