@@ -8,6 +8,7 @@ import app.customers.models  # noqa: F401  (registers tables)
 from app import health
 from app.config import get_settings
 from app.database import Base, engine
+from app.errors import register_exception_handlers
 
 
 @asynccontextmanager
@@ -25,6 +26,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Content-Type"],
     )
+    register_exception_handlers(application)
     application.include_router(health.router)
     return application
 

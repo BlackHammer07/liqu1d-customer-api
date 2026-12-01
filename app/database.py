@@ -11,7 +11,11 @@ connect_args: dict[str, bool] = {}
 if settings.database_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 
-engine: Engine = create_engine(settings.database_url, connect_args=connect_args)
+engine: Engine = create_engine(
+    settings.database_url,
+    connect_args=connect_args,
+    hide_parameters=True,
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

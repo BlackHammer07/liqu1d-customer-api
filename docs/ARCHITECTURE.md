@@ -89,7 +89,7 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
 
 ### `database.py`
 - `class Base(DeclarativeBase)`.
-- `engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})`. El `connect_args` solo se aplica si la URL empieza por `sqlite`.
+- `engine = create_engine(settings.database_url, connect_args={"check_same_thread": False}, hide_parameters=True)`. El `connect_args` solo se aplica si la URL empieza por `sqlite`. `hide_parameters=True` evita que los errores de SQLAlchemy incluyan parámetros SQL (p. ej., emails) en sus mensajes y en los logs (R-ERR-1).
 - `SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)`.
 - `get_db() -> Iterator[Session]` es un generador que cierra la sesión en `finally`.
 - **No importa modelos**, para evitar importaciones circulares.
@@ -134,7 +134,8 @@ HTTP → router.py → service.py → repository.py → models.py (ORM) → SQLi
 - `class DomainError(Exception)` con los atributos de clase `status_code: int`, `code: str` y `detail: str`.
 - `register_exception_handlers(app)` registra dos handlers:
   - `DomainError` → `JSONResponse(status_code, {"detail", "code"})`;
-  - `Exception` → `logger.exception(...)` (sin PII) y luego 500 `{"detail": "Internal server error", "code": "INTERNAL_ERROR"}`.
+  - `Exception` → `logger.error("Unhandled %s on %s %s", <tipo>, <método>, <ruta>)` y luego 500 `{"detail": "Internal server error", "code": "INTERNAL_ERROR"}`. Se usa `logger.error` sin `exc_info` (no `logger.exception`) para no registrar el mensaje de la excepción, que podría contener PII.
+  - Riesgo residual conocido: Starlette vuelve a lanzar la excepción tras el handler de 500 y el servidor (uvicorn) registra la traza completa. La principal fuente de PII en esas trazas, los parámetros SQL, queda cubierta por `hide_parameters=True`.
 - Los 422 se dejan con el handler por defecto de FastAPI.
 
 ### `customers/exceptions.py`
